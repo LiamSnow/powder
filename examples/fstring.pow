@@ -1,0 +1,5 @@
+fn test() {
+	let cat = 10;
+	let a = f"cat: {cat}";	
+	let b = f"{pi:.2f}";
+}

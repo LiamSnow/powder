@@ -1,0 +1,78 @@
+// this example uses more language features
+// all of this runs client-side
+dashboard "Complex Dashboard" {
+    let a = 2;
+
+    a = 3; // everything is mutable
+
+    let a = 4; // support shadowing
+
+    let b: int = 3; // allow typing
+
+    b *= 2; // b is 6 now
+
+    // fixed loop, using rust range pattern
+    for i in 0..2 {
+        if i == 1 {
+            break;
+        }
+    }
+
+    let c = 0;
+
+    while c < 10 {
+        c += 1;        
+        // ++ syntax is not supported
+    }
+}
+
+fn square(num: int) -> int {
+    return num * num;
+}
+
+// enums dont store values, just a union
+enum Animal {
+    Cat,
+    Dog,
+    Sheep
+    // ^ trailing comma optional
+}
+
+fn a() {
+	let my_animal = Animal::Cat;
+}
+
+type ZombieID = int;
+
+struct Zombie {
+    id: ZombieID,
+    health: int,
+    walk_speed: float,
+    name: string,
+}
+
+fn a() {
+	let my_zombie = Zombie {
+	    id: 10,
+	    health: 100,
+	    walk_speed: 1.5,
+	    name: "My Zombie",  
+	};
+
+	my_zombie.health -= 10;
+}
+
+fn tuples() {
+	// tuples
+	let my_tuple = (10, "Hello");
+
+	// or typed
+	let my_tuple: (int, string) = (10, "Hello");
+
+	// access
+	my_tuple.0 = 50; // valid
+	my_tuple.1 = 1.2; // invalid type
+	my_tuple.1 = 1.2 as string; // valid because of cast
+}
+
+let a = 2;

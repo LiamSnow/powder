@@ -1,0 +1,12 @@
+ - [x] fstrings
+ - [x] query
+ - [ ] implied return + remove element & dashboard
+ - [ ] match
+ - [ ] versioned imports
+ - [ ] generics
+ - [ ] signals
+ - [ ] impl + self
+ - [ ] closures
+ - [ ] enum values
+ - [ ] options + result
+ - [ ] traits
