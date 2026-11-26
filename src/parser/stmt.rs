@@ -1,4 +1,4 @@
-use crate::lexer::tokens::{Literal, Token};
+use crate::lexer::tokens::Token;
 use crate::parser::{Parser, ast::*, error::ContextKind};
 use bumpalo::collections::Vec;
 use std::mem;
@@ -24,8 +24,6 @@ impl<'a> Parser<'a> {
     fn parse_statement(&mut self) -> ControlFlow<(), Statement<'a>> {
         match self.peek() {
             Some((Token::Mod, _)) => self.parse_mod(),
-            Some((Token::Dashboard, _)) => self.parse_dashboard(),
-            Some((Token::Element, _)) => self.parse_element_defn(),
             Some((Token::Fn, _)) => self.parse_fn_defn(),
             Some((Token::Struct, _)) => self.parse_struct_defn(),
             Some((Token::Enum, _)) => self.parse_enum_defn(),
@@ -73,65 +71,6 @@ impl<'a> Parser<'a> {
         })?;
 
         Continue(Statement::Module { name, body })
-    }
-
-    fn parse_dashboard(&mut self) -> ControlFlow<(), Statement<'a>> {
-        if !self.in_top_level() {
-            let tok = self.advance()?;
-            self.report_unexpected_definition(tok);
-            return Break(());
-        }
-
-        self.expect(Token::Dashboard)?;
-
-        let name = match self.advance() {
-            Continue((Token::Literal(Literal::String(s)), _)) => s,
-            Continue(tok) => {
-                self.report_dashboard_name_must_be_string(tok.clone());
-                return Break(());
-            }
-            Break(_) => {
-                self.report_unexpected_eof();
-                return Break(());
-            }
-        };
-
-        let (_, start_span) = self.expect(Token::OpenBrace)?;
-
-        let body = self.with_context(ContextKind::ElementDef, start_span, |p| {
-            let body = p.parse_statements()?;
-            p.expect(Token::CloseBrace)?;
-            Continue(body)
-        })?;
-
-        Continue(Statement::DashboardDefn { name, body })
-    }
-
-    fn parse_element_defn(&mut self) -> ControlFlow<(), Statement<'a>> {
-        if !self.in_top_level() {
-            let tok = self.advance()?;
-            self.report_unexpected_definition(tok);
-            return Break(());
-        }
-
-        self.expect(Token::Element)?;
-        let name = self.expect_ident()?;
-
-        let params = if matches!(self.peek(), Some((Token::OpenParen, _))) {
-            self.parse_parameter_defns()?
-        } else {
-            Vec::new_in(self.arena)
-        };
-
-        let (_, start_span) = self.expect(Token::OpenBrace)?;
-
-        let body = self.with_context(ContextKind::ElementDef, start_span, |p| {
-            let body = p.parse_statements()?;
-            p.expect(Token::CloseBrace)?;
-            Continue(body)
-        })?;
-
-        Continue(Statement::ElementDefn { name, params, body })
     }
 
     fn parse_fn_defn(&mut self) -> ControlFlow<(), Statement<'a>> {
@@ -257,7 +196,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_let(&mut self) -> ControlFlow<(), Statement<'a>> {
-        if !self.in_function_or_element() {
+        if !self.in_function() {
             let tok = self.advance()?;
             self.report_unexpected_logic(tok);
             return Break(());
@@ -292,7 +231,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_if(&mut self) -> ControlFlow<(), Statement<'a>> {
-        if !self.in_function_or_element() {
+        if !self.in_function() {
             let tok = self.advance()?;
             self.report_unexpected_logic(tok);
             return Break(());
@@ -306,7 +245,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_for(&mut self) -> ControlFlow<(), Statement<'a>> {
-        if !self.in_function_or_element() {
+        if !self.in_function() {
             let tok = self.advance()?;
             self.report_unexpected_logic(tok);
             return Break(());
@@ -329,7 +268,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_while(&mut self) -> ControlFlow<(), Statement<'a>> {
-        if !self.in_function_or_element() {
+        if !self.in_function() {
             let tok = self.advance()?;
             self.report_unexpected_logic(tok);
             return Break(());
@@ -393,7 +332,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_ident_statement(&mut self) -> ControlFlow<(), Statement<'a>> {
-        if !self.in_function_or_element() {
+        if !self.in_function() {
             let tok = self.advance()?;
             match tok.0 {
                 Token::Ident(name) => {
@@ -416,9 +355,7 @@ impl<'a> Parser<'a> {
                 | OrEq | ShlEq | ShrEq,
                 _,
             )) => self.parse_compound_assign(var.0),
-            Some((OpenParen, _)) | Some((OpenBrace, _)) => {
-                self.parse_fn_call_or_element_inst(var.0)
-            }
+            Some((OpenParen, _)) => self.parse_fn_call(var.0),
             Some(_) => {
                 self.report_unknown_ident_statement(var.0.var.tail, var.1);
                 Break(())
@@ -461,57 +398,25 @@ impl<'a> Parser<'a> {
         Continue(Statement::CompoundAssign { var, op, value })
     }
 
-    /// Start parsing and figure out what it is after
-    /// If we counter named parameter (`(size: large)`) its an element
-    /// Or if we see a body '{' after, its an element
-    /// Or if we are already inside an element, assume it always an element
-    fn parse_fn_call_or_element_inst(
-        &mut self,
-        var: VarAccess<'a>,
-    ) -> ControlFlow<(), Statement<'a>> {
-        let params = if matches!(self.peek(), Some((Token::OpenParen, _))) {
-            let (_, start_span) = self.expect(Token::OpenParen)?;
+    fn parse_fn_call(&mut self, var: VarAccess<'a>) -> ControlFlow<(), Statement<'a>> {
+        let (_, start_span) = self.expect(Token::OpenParen)?;
 
-            self.with_context(ContextKind::FnCall, start_span, |p| {
-                let params = p.parse_comma_list(Token::CloseParen, |x| x.parse_named_param())?;
-                p.expect(Token::CloseParen)?;
-                Continue(params)
-            })?
-        } else {
-            Vec::new_in(self.arena)
-        };
+        let params = self.with_context(ContextKind::FnCall, start_span, |p| {
+            let params = p.parse_comma_list(Token::CloseParen, |x| x.parse_named_param())?;
+            p.expect(Token::CloseParen)?;
+            Continue(params)
+        })?;
 
-        let in_element = self.in_element();
-        let has_named = params.iter().any(|p| p.name.is_some());
-        let has_body = matches!(self.peek(), Some((Token::OpenBrace, _)));
-
-        if in_element || has_body || has_named {
-            let name = var.var.tail;
-
-            let body = if has_body {
-                let (_, start_span) = self.expect(Token::OpenBrace)?;
-                self.with_context(ContextKind::ElementDef, start_span, |p| {
-                    let body = p.parse_statements()?;
-                    p.expect(Token::CloseBrace)?;
-                    Continue(body)
-                })?
-            } else {
-                Vec::new_in(self.arena)
-            };
-
-            Continue(Statement::ElementInst { name, params, body })
-        } else {
-            let mut exprs = Vec::new_in(self.arena);
-            for param in params {
-                exprs.push(param.value);
-            }
-
-            self.expect(Token::SemiColon)?;
-            Continue(Statement::FnCall {
-                name: var,
-                params: exprs,
-            })
+        let mut exprs = Vec::new_in(self.arena);
+        for param in params {
+            exprs.push(param.value);
         }
+
+        self.expect(Token::SemiColon)?;
+        Continue(Statement::FnCall {
+            name: var,
+            params: exprs,
+        })
     }
 
     fn parse_parameter_defn(&mut self) -> ControlFlow<(), ParameterDefn<'a>> {
@@ -661,7 +566,6 @@ impl<'a> Parser<'a> {
 
                 Token::Fn
                 | Token::Struct
-                | Token::Element
                 | Token::Let
                 | Token::Mod
                 | Token::Enum

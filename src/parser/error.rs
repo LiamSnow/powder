@@ -24,8 +24,6 @@ pub enum ContextKind {
     EnumDef,
     #[display("module")]
     Module,
-    #[display("element definition")]
-    ElementDef,
     #[display("struct instantiation")]
     StructInst,
     #[display("loop")]
@@ -48,7 +46,7 @@ impl ContextKind {
     pub fn closing_token(&self) -> Option<Token<'static>> {
         use ContextKind::*;
         match self {
-            FunctionDef | StructDef | EnumDef | Module | ElementDef | Block | StructInst | Loop => {
+            FunctionDef | StructDef | EnumDef | Module | Block | StructInst | Loop => {
                 Some(Token::CloseBrace)
             }
 
@@ -93,18 +91,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    pub fn in_function_or_element(&self) -> bool {
-        for frame in self.stack.iter().rev() {
-            if matches!(
-                frame.kind,
-                ContextKind::FunctionDef | ContextKind::ElementDef
-            ) {
-                return true;
-            }
-        }
-        false
-    }
-
     pub fn in_function(&self) -> bool {
         for frame in self.stack.iter().rev() {
             if matches!(frame.kind, ContextKind::FunctionDef) {
@@ -117,15 +103,6 @@ impl<'a> Parser<'a> {
     pub fn in_loop(&self) -> bool {
         for frame in self.stack.iter().rev() {
             if matches!(frame.kind, ContextKind::Loop) {
-                return true;
-            }
-        }
-        false
-    }
-
-    pub fn in_element(&self) -> bool {
-        for frame in self.stack.iter().rev() {
-            if matches!(frame.kind, ContextKind::ElementDef) {
                 return true;
             }
         }
@@ -336,9 +313,7 @@ impl<'a> Parser<'a> {
             .with_message(format!("Unexpected statement '{}'", tok))
             .with_label(
                 Label::new((self.filename, span))
-                    .with_message(
-                        "Statements (let, if, loops) are only allowed inside functions or elements",
-                    )
+                    .with_message("Statements (let, if, loops) are only allowed inside functions")
                     .with_color(Color::Red),
             )
             .finish();
@@ -361,29 +336,11 @@ impl<'a> Parser<'a> {
         self.errors.push(report);
     }
 
-    pub fn report_dashboard_name_must_be_string(&mut self, found: SpannedToken<'a>) {
-        let (_, span) = found;
-
-        let report = Report::build(ReportKind::Error, (self.filename, span.clone()))
-            .with_message("Dashboard name must be a string literal")
-            .with_label(
-                Label::new((self.filename, span))
-                    .with_message("Expected a string literal (e.g. \"MyDashboard\")")
-                    .with_color(Color::Red),
-            )
-            .finish();
-
-        self.errors.push(report);
-    }
-
     pub fn report_expected_statement_continuation(&mut self, found: SpannedToken<'a>) {
         let (tok, span) = found;
 
         let report = Report::build(ReportKind::Error, (self.filename, span.clone()))
-            .with_message(format!(
-                "Expected assignment, call, or element instantiation, found '{}'",
-                tok
-            ))
+            .with_message(format!("Expected assignment or call, found '{}'", tok))
             .with_label(
                 Label::new((self.filename, span))
                     .with_message("Expected '=', '+=', '(', or '{' after identifier")
@@ -459,19 +416,7 @@ impl<'a> Parser<'a> {
 
         // typo suggestion
         let valid_keywords = [
-            "fn",
-            "struct",
-            "enum",
-            "mod",
-            "element",
-            "dashboard",
-            "type",
-            "const",
-            "use",
-            "let",
-            "if",
-            "for",
-            "while",
+            "fn", "struct", "enum", "mod", "type", "const", "use", "let", "if", "for", "while",
         ];
 
         let mut best_match = None;
@@ -595,9 +540,7 @@ fn foreign_advice(name: &str) -> Option<&'static str> {
 
         "var" | "auto" => Some("Use 'let' to declare variables."),
 
-        "class" | "interface" => {
-            Some("Classes/Interfaces are not supported. Use 'struct' or 'element'.")
-        }
+        "class" | "interface" => Some("Classes/Interfaces are not supported. Use 'struct'."),
         "extends" | "implements" => Some("Inheritance is not supported."),
         "new" => Some("Use struct instantiation syntax: 'MyStruct { ... }'."),
         "this" => Some("Use 'self'."),

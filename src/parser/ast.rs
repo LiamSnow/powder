@@ -52,27 +52,11 @@ pub enum Statement<'a> {
         value: Type<'a>,
     },
 
-    DashboardDefn {
-        name: &'a str,
-        body: Vec<'a, Statement<'a>>,
-    },
-    ElementDefn {
-        name: &'a str,
-        params: Vec<'a, ParameterDefn<'a>>,
-        body: Vec<'a, Statement<'a>>,
-    },
-
     /// bare function call, not assigned to anything
     /// ex. `print("Hello World")`
     FnCall {
         name: VarAccess<'a>,
         params: Vec<'a, Expr<'a>>,
-    },
-    /// element construction
-    ElementInst {
-        name: &'a str,
-        params: Vec<'a, NamedParameterInst<'a>>,
-        body: Vec<'a, Statement<'a>>,
     },
 
     If {

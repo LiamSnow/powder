@@ -44,12 +44,6 @@ pub enum Token<'a> {
     #[display("type")]
     #[token("type")]
     Type,
-    #[display("dashboard")]
-    #[token("dashboard")]
-    Dashboard,
-    #[display("element")]
-    #[token("element")]
-    Element,
     #[display("if")]
     #[token("if")]
     If,

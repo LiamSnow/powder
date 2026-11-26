@@ -138,7 +138,7 @@ impl<'a> Parser<'a> {
         }
         let tok = tok_opt.unwrap();
 
-        if std::mem::discriminant(&tok.0) == std::mem::discriminant(&expected) {
+        if mem::discriminant(&tok.0) == mem::discriminant(expected) {
             return self.advance().map_break(|_| None);
         }
 
@@ -161,7 +161,7 @@ impl<'a> Parser<'a> {
         use Token::*;
         matches!(
             tok,
-            CloseBrace | CloseParen | Fn | Struct | Element | Mod | Let | Const | Return
+            CloseBrace | CloseParen | Fn | Struct | Mod | Let | Const | Return
         )
     }
 
@@ -183,12 +183,12 @@ impl<'a> Parser<'a> {
 
     /// If current token matches -> consume it
     pub fn eat(&mut self, expected: Token<'a>) -> bool {
-        if let Some(tok) = self.peek() {
-            if mem::discriminant(&tok.0) == mem::discriminant(&expected) {
-                // advance wont fail because peek() was Some
-                let _ = self.advance();
-                return true;
-            }
+        if let Some(tok) = self.peek()
+            && mem::discriminant(&tok.0) == mem::discriminant(&expected)
+        {
+            // advance wont fail because peek() was Some
+            let _ = self.advance();
+            return true;
         }
         false
     }

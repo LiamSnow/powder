@@ -1,31 +1,3 @@
-// this example uses more language features
-// all of this runs client-side
-dashboard "Complex Dashboard" {
-    let a = 2;
-
-    a = 3; // everything is mutable
-
-    let a = 4; // support shadowing
-
-    let b: int = 3; // allow typing
-
-    b *= 2; // b is 6 now
-
-    // fixed loop, using rust range pattern
-    for i in 0..2 {
-        if i == 1 {
-            break;
-        }
-    }
-
-    let c = 0;
-
-    while c < 10 {
-        c += 1;        
-        // ++ syntax is not supported
-    }
-}
-
 fn square(num: int) -> int {
     return num * num;
 }
@@ -75,4 +47,9 @@ fn tuples() {
 	my_tuple.1 = 1.2 as string; // valid because of cast
 }
 
-let a = 2;
+fn b() {
+	c();
+	let a = c();
+	let b = c() * d();
+}
+
